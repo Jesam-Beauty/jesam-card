@@ -1,0 +1,61 @@
+// Paystack and Termii (SMS) — the only outside services the server talks to.
+const crypto = require('crypto');
+
+const PAYSTACK = 'https://api.paystack.co';
+
+async function paystackInit(secret, { email, amountKobo, reference, callbackUrl, metadata }) {
+  const res = await fetch(`${PAYSTACK}/transaction/initialize`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      email,
+      amount: amountKobo,
+      currency: 'NGN',
+      reference,
+      callback_url: callbackUrl,
+      channels: ['card', 'bank', 'ussd', 'bank_transfer'],
+      metadata,
+    }),
+  });
+  const json = await res.json();
+  if (!res.ok || !json.status) throw new Error(`Paystack initialize failed: ${json.message || res.status}`);
+  return json.data; // { authorization_url, access_code, reference }
+}
+
+/** Ask Paystack directly whether a payment succeeded. Never trust the browser. */
+async function paystackVerify(secret, reference) {
+  const res = await fetch(`${PAYSTACK}/transaction/verify/${encodeURIComponent(reference)}`, {
+    headers: { Authorization: `Bearer ${secret}` },
+  });
+  const json = await res.json();
+  if (!res.ok || !json.status) throw new Error(`Paystack verify failed: ${json.message || res.status}`);
+  return json.data; // { status, amount, currency, fees, paid_at, channel, reference, ... }
+}
+
+function paystackSignatureValid(secret, rawBody, signature) {
+  if (!signature || !rawBody) return false;
+  const expected = crypto.createHmac('sha512', secret).update(rawBody).digest('hex');
+  const a = Buffer.from(expected);
+  const b = Buffer.from(String(signature));
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+/** Send an SMS through Termii. Failures are logged, never block a transaction. */
+async function sendSms({ baseUrl, apiKey, senderId, channel }, to, text) {
+  if (!apiKey || !baseUrl) return { skipped: true };
+  try {
+    const res = await fetch(`${baseUrl.replace(/\/$/, '')}/api/sms/send`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ to: String(to).replace(/\D/g, ''), from: senderId, sms: text, type: 'plain', channel: channel || 'dnd', api_key: apiKey }),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) console.error('Termii error', res.status, json);
+    return json;
+  } catch (e) {
+    console.error('Termii send failed', e);
+    return { error: String(e) };
+  }
+}
+
+module.exports = { paystackInit, paystackVerify, paystackSignatureValid, sendSms };

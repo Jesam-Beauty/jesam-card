@@ -1,0 +1,45 @@
+rules_version = '2';
+// Money is never written from a browser or phone. Every write to cards, the ledger,
+// payments and the audit log happens in Cloud Functions, inside transactions.
+// These rules only decide who may READ what.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function role() { return signedIn() && ('role' in request.auth.token) ? request.auth.token.role : 'customer'; }
+    function isManager() { return role() in ['manager', 'owner']; }
+    function isStaff() { return role() in ['front_desk', 'manager', 'owner']; }
+
+    match /settings/{doc} { allow read: if true; allow write: if false; }
+    match /branches/{id} { allow read: if signedIn(); allow write: if false; }
+
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isManager());
+      allow write: if false;
+    }
+
+    // Customers see their own cards, and gifts addressed to their phone number.
+    match /cards/{id} {
+      allow read: if signedIn() && (
+        resource.data.ownerUid == request.auth.uid ||
+        (resource.data.status == 'unclaimed' && resource.data.holderPhone == request.auth.token.phone_number) ||
+        isManager());
+      allow write: if false;
+    }
+
+    // Managers read the full ledger; front desk sees the entries they made themselves.
+    // Customers read their own history through the cardHistory function.
+    match /ledger/{id} {
+      allow read: if isManager() || (isStaff() && resource.data.performedBy == request.auth.uid);
+      allow write: if false;
+    }
+
+    match /payments/{id} { allow read: if isManager(); allow write: if false; }
+    match /audit/{id} { allow read: if isManager(); allow write: if false; }
+    match /integrityChecks/{id} { allow read: if isManager(); allow write: if false; }
+    match /reversals/{id} { allow read: if isManager(); allow write: if false; }
+
+    // PIN hashes and number lookups: server only.
+    match /cardSecrets/{id} { allow read, write: if false; }
+    match /cardNumbers/{id} { allow read, write: if false; }
+  }
+}
