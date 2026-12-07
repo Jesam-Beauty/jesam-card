@@ -2,7 +2,7 @@
 
 A reloadable gift card for Jesam Beauty: customers buy, gift and top up cards online with Paystack and pay with them in store. The front desk scans and charges at the till, and management sees every naira.
 
-Built on **Firebase** (Auth, Firestore, Cloud Functions, Hosting), **Paystack** (payments) and **Termii** (SMS receipts and gift messages).
+Built on **Firebase** (Auth, Firestore, Cloud Functions), **Vercel** (website hosting), **Paystack** (payments) and **Termii** (SMS receipts and gift messages).
 
 ---
 
@@ -41,7 +41,8 @@ Built on **Firebase** (Auth, Firestore, Cloud Functions, Hosting), **Paystack** 
 1. **Firebase project** on the **Blaze (pay-as-you-go)** plan, which Cloud Functions and scheduled jobs require. Set a budget alert in Google Cloud Billing.
 2. **Paystack business account** with live keys. This needs your CAC documents and settlement bank account.
 3. **Termii account** with an approved sender ID (e.g. `JesamBeauty`) and some credit. Note the **Base URL** shown on your Termii dashboard.
-4. **A domain** such as `gift.jesambeauty.com`.
+4. **Vercel account** (the free Hobby plan is for non-commercial use, so a business should use **Pro**). It hosts the website only; everything that moves money runs on Firebase.
+5. **A domain** such as `gift.jesambeauty.com`.
 
 ## Setup, step by step
 
@@ -51,7 +52,7 @@ You need Node.js 22 and the Firebase CLI (`npm i -g firebase-tools`).
 - In the Firebase console, create the project and upgrade it to **Blaze**.
 - **Firestore:** create the database in production mode. Use the location `europe-west1` or the nearest available to Nigeria, and keep it consistent with the functions region.
 - **Authentication › Sign-in method:** enable **Phone** and **Email/Password**.
-- **Authentication › Settings › Authorized domains:** add your domain.
+- **Authentication › Settings › Authorized domains:** add your domain and your Vercel address (e.g. `jesam-card.vercel.app`). Sign-in is refused on any domain not listed.
 - **Project settings › Your apps:** add a **Web app** and copy its config.
 
 ### 2. Configure
@@ -74,23 +75,38 @@ TERMII_BASE_URL=https://YOUR-BASE-URL.api.termii.com
 TERMII_SENDER_ID=JesamBeauty
 ```
 
-### 3. Deploy
+### 3. Deploy the server (Firebase)
 ```bash
 cd functions && npm install && cd ..
-cd web && npm install && npm run build && cd ..
-firebase deploy
+firebase deploy --only firestore,functions
 ```
-This publishes the database rules and indexes, the Cloud Functions and the website.
+This publishes the database rules and indexes and the Cloud Functions. (`firebase.json` still has a `hosting` section, used only by the local emulators. Don't run a plain `firebase deploy`; the website lives on Vercel.)
 
-### 4. Connect Paystack
-In **Paystack › Settings › API Keys & Webhooks**, set the **webhook URL** to:
-```
-https://europe-west1-<your-project-id>.cloudfunctions.net/paystackWebhook
-```
-`firebase deploy` prints the exact URL. You don't need to set a callback URL; the app sends it with each payment.
+### 4. Deploy the website (Vercel)
+1. In Vercel, choose **Add New › Project** and import the `jesam-card` GitHub repository.
+2. Set **Root Directory** to `web`. Vercel detects Next.js; leave the build settings at their defaults.
+3. Under **Environment Variables**, add the values from Firebase console › Project settings › Your apps:
+   ```
+   NEXT_PUBLIC_FIREBASE_API_KEY
+   NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN       your-project.firebaseapp.com
+   NEXT_PUBLIC_FIREBASE_PROJECT_ID
+   NEXT_PUBLIC_FIREBASE_APP_ID
+   NEXT_PUBLIC_FUNCTIONS_REGION           europe-west1
+   ```
+   Don't set `NEXT_PUBLIC_USE_EMULATORS`. These values are public by design (they end up in the browser); the database rules and functions are what protect the data.
+4. Click **Deploy**. If a variable is missing, the build stops with "Firebase web config is missing".
+5. Every push to the production branch (`main`) redeploys the site automatically; other branches get preview URLs. Preview URLs aren't in Firebase's authorized domains, so sign-in only works on the production address.
 
-### 5. Connect your domain
-In **Firebase console › Hosting › Add custom domain**, follow the DNS steps.
+The security headers (no framing, camera allowed for the QR scanner) are set in `web/vercel.json`.
+
+### 5. Connect your domain and Paystack
+- **Domain:** in **Vercel › Project › Settings › Domains**, add `gift.jesambeauty.com` and follow the DNS steps. Add the same domain to **Firebase › Authentication › Authorized domains**.
+- **APP_URL:** set `APP_URL` in `functions/.env` to the website address (the custom domain, or the `.vercel.app` address until it's ready) and run `firebase deploy --only functions`. Paystack sends customers back to `APP_URL/wallet/paid/`, and SMS messages link to it.
+- **Paystack webhook:** in **Paystack › Settings › API Keys & Webhooks**, set the webhook URL to
+  ```
+  https://europe-west1-<your-project-id>.cloudfunctions.net/paystackWebhook
+  ```
+  `firebase deploy` prints the exact URL. You don't need to set a callback URL; the app sends it with each payment.
 
 ### 6. Create the owner and staff
 1. In **Firebase console › Authentication › Users › Add user**, create the owner with the `OWNER_EMAIL` address and a strong password.
