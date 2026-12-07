@@ -1,7 +1,10 @@
 import { initializeApp, getApps } from 'firebase/app';
-import { getAuth } from 'firebase/auth';
-import { getFirestore } from 'firebase/firestore';
-import { getFunctions, httpsCallable } from 'firebase/functions';
+import { getAuth, connectAuthEmulator } from 'firebase/auth';
+import { getFirestore, connectFirestoreEmulator } from 'firebase/firestore';
+import { getFunctions, connectFunctionsEmulator, httpsCallable } from 'firebase/functions';
+
+// Set NEXT_PUBLIC_USE_EMULATORS=true (see .env.emulator) to run against `firebase emulators:start`.
+const useEmulators = process.env.NEXT_PUBLIC_USE_EMULATORS === 'true';
 
 const config = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
@@ -10,10 +13,22 @@ const config = {
   appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
 };
 
+if (!config.apiKey || !config.projectId) {
+  throw new Error('Firebase web config is missing. Copy web/.env.example to web/.env.local and fill in the values from Firebase console › Project settings › Your apps.');
+}
+
+const firstLoad = !getApps().length;
 export const app = getApps()[0] || initializeApp(config);
 export const auth = getAuth(app);
 export const db = getFirestore(app);
 const fns = getFunctions(app, process.env.NEXT_PUBLIC_FUNCTIONS_REGION || 'europe-west1');
+
+if (useEmulators && firstLoad) {
+  const host = typeof window !== 'undefined' ? window.location.hostname : '127.0.0.1';
+  connectAuthEmulator(auth, `http://${host}:9099`, { disableWarnings: true });
+  connectFirestoreEmulator(db, host, 8080);
+  connectFunctionsEmulator(fns, host, 5001);
+}
 
 /** Call a Cloud Function and return its data. Errors carry a readable message. */
 export async function call(name, data) {

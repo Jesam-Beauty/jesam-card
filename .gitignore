@@ -5,3 +5,9 @@ web/.env.local
 functions/.env
 .firebase/
 *.log
+functions/.env.local
+functions/.secret.local
+web/.env.*.local
+firebase-debug.log
+firestore-debug.log
+ui-debug.log

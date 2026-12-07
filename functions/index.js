@@ -360,7 +360,7 @@ exports.tillLookup = onCall(async (req) => {
   const me = await requireStaff(req);
   const { cardId } = await findCardByNumber(req.data?.number);
   const c = (await db().doc(`cards/${cardId}`).get()).data();
-  await audit(null, { uid: me.uid, name: me.name }, 'card_lookup', `card:${cardId}`, { branchId: me.branchId });
+  await audit(null, { uid: me.uid, name: me.name, email: me.email }, 'card_lookup', `card:${cardId}`, { branchId: me.branchId });
   return {
     number: c.number, holderName: c.holderName, status: c.status, balanceKobo: c.balanceKobo,
     locked: !!(c.lockedUntil && c.lockedUntil.toMillis() > Date.now()),
@@ -396,7 +396,7 @@ exports.tillCharge = onCall({ secrets: SMS_SECRETS }, async (req) => {
         const attempts = (c.failedPinAttempts || 0) + 1;
         const lock = attempts >= settings.pinMaxAttempts;
         tx.update(cardRef, { failedPinAttempts: lock ? 0 : attempts, lockedUntil: lock ? Timestamp.fromMillis(Date.now() + settings.pinLockMinutes * 60000) : null });
-        audit(tx, { uid: me.uid, name: me.name }, 'pin_failed', `card:${cardId}`, { branchId: me.branchId, attempts });
+        audit(tx, { uid: me.uid, name: me.name, email: me.email }, 'pin_failed', `card:${cardId}`, { branchId: me.branchId, attempts });
         return { ok: false, error: lock ? `Wrong PIN. The card is now locked for ${settings.pinLockMinutes} minutes.` : `Wrong PIN. ${settings.pinMaxAttempts - attempts} attempt(s) left.` };
       }
       if (c.balanceKobo < amountKobo) return { ok: false, error: `Not enough balance. The card has ${naira(c.balanceKobo)}.`, balanceKobo: c.balanceKobo };
@@ -456,7 +456,7 @@ exports.setCardStatus = onCall(async (req) => {
     const c = await tx.get(ref);
     if (!c.exists || c.data().status === 'unclaimed') fail('failed-precondition', 'This card can’t be changed.');
     tx.update(ref, { status, failedPinAttempts: 0, lockedUntil: null });
-    audit(tx, { uid: me.uid, name: me.name }, `card_${status}`, `card:${cardId}`, { reason, number: c.data().number });
+    audit(tx, { uid: me.uid, name: me.name, email: me.email }, `card_${status}`, `card:${cardId}`, { reason, number: c.data().number });
   });
   return { ok: true };
 });
@@ -483,7 +483,7 @@ exports.reverseEntry = onCall(async (req) => {
         extra: { reversesEntryId: entryId, reason, branchId: e.branchId, branchName: e.branchName, performedBy: me.uid, performedByName: me.name || me.email },
       });
       tx.create(markRef, { reversalId: `RV-${entryId}`, by: me.uid, at: Timestamp.now() });
-      audit(tx, { uid: me.uid, name: me.name }, 'entry_reversed', `ledger:${entryId}`, { reason, amountKobo: -e.amountKobo, card: c.number, paystackRefundNeeded: e.method === 'paystack' });
+      audit(tx, { uid: me.uid, name: me.name, email: me.email }, 'entry_reversed', `ledger:${entryId}`, { reason, amountKobo: -e.amountKobo, card: c.number, paystackRefundNeeded: e.method === 'paystack' });
       return { ok: true, balanceAfterKobo: r.balanceAfterKobo, paystackRefundNeeded: e.method === 'paystack' };
     });
   } catch (e) { rethrow(e); }
@@ -501,7 +501,7 @@ exports.createStaff = onCall(async (req) => {
   const u = await getAuth().createUser({ email: String(email).trim().toLowerCase(), password, displayName: String(name).trim() });
   await getAuth().setCustomUserClaims(u.uid, { role });
   await db().doc(`users/${u.uid}`).set({ name: String(name).trim(), email: u.email, phone: null, role, branchId, active: true, createdAt: Timestamp.now(), createdBy: me.uid });
-  await audit(null, { uid: me.uid, name: me.name }, 'staff_created', `user:${u.uid}`, { role, branch: b.data().name, email: u.email });
+  await audit(null, { uid: me.uid, name: me.name, email: me.email }, 'staff_created', `user:${u.uid}`, { role, branch: b.data().name, email: u.email });
   return { ok: true, uid: u.uid };
 });
 
@@ -523,7 +523,7 @@ exports.updateStaff = onCall(async (req) => {
     update.branchId = branchId;
   }
   await ref.update(update);
-  await audit(null, { uid: me.uid, name: me.name }, 'staff_updated', `user:${uid}`, update);
+  await audit(null, { uid: me.uid, name: me.name, email: me.email }, 'staff_updated', `user:${uid}`, update);
   return { ok: true };
 });
 
@@ -532,7 +532,7 @@ exports.addBranch = onCall(async (req) => {
   const name = String(req.data?.name || '').trim().slice(0, 40);
   if (name.length < 2) fail('invalid-argument', 'Enter a branch name.');
   const ref = await db().collection('branches').add({ name, active: true, createdAt: Timestamp.now() });
-  await audit(null, { uid: me.uid, name: me.name }, 'branch_added', `branch:${ref.id}`, { name });
+  await audit(null, { uid: me.uid, name: me.name, email: me.email }, 'branch_added', `branch:${ref.id}`, { name });
   return { ok: true, id: ref.id };
 });
 
@@ -547,7 +547,7 @@ exports.updateSettings = onCall(async (req) => {
   }
   const before = await getSettings();
   await db().doc('settings/app').set(update, { merge: true });
-  await audit(null, { uid: me.uid, name: me.name }, 'settings_changed', 'settings:app', { before: Object.fromEntries(allowed.map((k) => [k, before[k]])), after: update });
+  await audit(null, { uid: me.uid, name: me.name, email: me.email }, 'settings_changed', 'settings:app', { before: Object.fromEntries(allowed.map((k) => [k, before[k]])), after: update });
   return { ok: true };
 });
 
@@ -661,7 +661,7 @@ exports.exportLedger = onCall({ timeoutSeconds: 120 }, async (req) => {
     e.id, new Date(e.createdAtMs + LAGOS_OFFSET).toISOString().replace('T', ' ').slice(0, 19), e.cardNumber, e.holderName, e.seq, e.type, e.method, e.channel,
     (e.amountKobo / 100).toFixed(2), (e.balanceBeforeKobo / 100).toFixed(2), (e.balanceAfterKobo / 100).toFixed(2), e.branchName, e.performedByName, e.paymentRef, e.reversesEntryId, e.reason, e.hash,
   ].map(q).join(',')));
-  await audit(null, { uid: me.uid, name: me.name }, 'ledger_exported', 'ledger', { from: req.data?.from, to: req.data?.to, rows: entries.length });
+  await audit(null, { uid: me.uid, name: me.name, email: me.email }, 'ledger_exported', 'ledger', { from: req.data?.from, to: req.data?.to, rows: entries.length });
   return { csv: lines.join('\n'), rows: entries.length };
 });
 

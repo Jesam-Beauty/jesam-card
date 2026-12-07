@@ -3,7 +3,9 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "dev:emulator": "set -a && . ./.env.emulator && set +a && next dev",
     "build": "next build",
+    "build:emulator": "set -a && . ./.env.emulator && set +a && next build",
     "start": "npx serve out"
   },
   "dependencies": {

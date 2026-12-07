@@ -118,10 +118,26 @@ Then switch to the live key (`firebase functions:secrets:set PAYSTACK_SECRET_KEY
 - Act on any nightly SMS alert the same day.
 
 ## Running locally
+Everything runs on the Firebase emulators under the demo project `demo-jesam`. It needs no Firebase login, no real keys and no network. You need Java 11+ for the Firestore emulator.
+
 ```bash
-firebase emulators:start          # Auth, Firestore, Functions and Hosting on localhost
-cd web && npm run dev
+# one-time: emulator-only secrets (git-ignored)
+printf 'PAYSTACK_SECRET_KEY=sk_test_emulator\nTERMII_API_KEY=unused-in-emulator\n' > functions/.secret.local
+
+cd web && npm run build:emulator && cd ..   # site wired to the emulators (web/.env.emulator)
+node scripts/fake-paystack.js &             # stand-in Paystack on :4010
+firebase emulators:start --project demo-jesam
 ```
+Then open http://localhost:5000.
+- **Customer sign-in:** use any +234 number. The SMS code appears in the Emulator UI at http://127.0.0.1:4000/auth.
+- **Owner:** create `owner@jesam.test` in that Auth tab, then use `/staff/login/` › **Set up as owner**.
+- **Payments** go to the fake Paystack checkout. It has Pay, Pay-less (amount mismatch) and Decline buttons, and it sends a signed webhook, like Paystack does.
+- **SMS:** nothing is sent. Each message is printed in the emulator log as `[SMS not sent: …]`.
+- **Live reload:** use `cd web && npm run dev:emulator` (http://localhost:3000) instead of the build. If you sign in there, set `APP_URL=http://localhost:3000` in `functions/.env.demo-jesam` so Paystack sends you back to the right place.
+
+The emulator settings live in `functions/.env.demo-jesam`. `PAYSTACK_API_URL` and the SMS logging take effect only inside the emulator; deployed functions always call the real Paystack and Termii.
+
+The fake Paystack doesn't replace the Paystack **test keys** step in section 7. Before going live, run the checklist once on a real project with `sk_test_…`.
 
 ## Project layout
 ```
@@ -130,6 +146,7 @@ firestore.indexes.json     database indexes
 functions/index.js         every money action, reports, scheduled jobs
 functions/src/ledger.js    the ledger engine: postEntry, fingerprints, integrity check
 functions/src/services.js  Paystack and Termii
+scripts/fake-paystack.js   stand-in Paystack for the local emulators
 web/app/                   the website: /wallet (customers), /till (front desk), /manage (management)
 ```
 

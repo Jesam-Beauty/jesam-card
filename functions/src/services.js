@@ -1,7 +1,10 @@
 // Paystack and Termii (SMS) — the only outside services the server talks to.
 const crypto = require('crypto');
 
-const PAYSTACK = 'https://api.paystack.co';
+const EMULATOR = process.env.FUNCTIONS_EMULATOR === 'true';
+// Local testing only: the emulator may point at a stand-in Paystack (scripts/fake-paystack.js).
+// Deployed functions always talk to the real Paystack.
+const PAYSTACK = (EMULATOR && process.env.PAYSTACK_API_URL) || 'https://api.paystack.co';
 
 async function paystackInit(secret, { email, amountKobo, reference, callbackUrl, metadata }) {
   const res = await fetch(`${PAYSTACK}/transaction/initialize`, {
@@ -42,7 +45,10 @@ function paystackSignatureValid(secret, rawBody, signature) {
 
 /** Send an SMS through Termii. Failures are logged, never block a transaction. */
 async function sendSms({ baseUrl, apiKey, senderId, channel }, to, text) {
-  if (!apiKey || !baseUrl) return { skipped: true };
+  if (!apiKey || !baseUrl) {
+    if (EMULATOR) console.log(`[SMS not sent: Termii not configured] to ${to}: ${text}`);
+    return { skipped: true };
+  }
   try {
     const res = await fetch(`${baseUrl.replace(/\/$/, '')}/api/sms/send`, {
       method: 'POST',
