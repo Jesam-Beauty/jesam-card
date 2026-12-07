@@ -10,10 +10,10 @@ Built on **Firebase** (Auth, Firestore, Cloud Functions), **Vercel** (website ho
 
 | Person | Signs in with | Sees |
 |---|---|---|
-| Customer | Phone number + SMS code | **My cards**: balance, QR code, history, top up, change PIN, claim gifts. **Buy a card**: for themselves or as a gift. |
-| Front desk | Email + password (created by the owner) | **Till**: scan or type a card, charge a purchase (the customer enters their PIN), take an in-store top-up. **My day**: their own takings. |
-| Manager | Email + password (created by the owner) | Overview, Cards (freeze, corrections), Finance, Staff (front desk only), Till |
-| Owner | Email + password | Everything, plus adding managers and branches and changing card rules |
+| Customer | Phone number + SMS code | **My cards**: balance, QR code, history, top up, change PIN, reset a forgotten PIN (after a fresh SMS code), claim gifts, see gifts they've sent and remind the recipient. Cards bought for them at a counter appear automatically. **Buy a card**: for themselves or as a gift. |
+| Front desk | Email + password (created by the owner) | **Till**: scan or type a card, charge a purchase (the customer enters their PIN), take an in-store top-up, **sell a new card to a walk-in customer** (for themselves or as a gift) and print it. **My day**: their own takings. |
+| Manager | Email + password (created by the owner) | Overview; **Cards**: scan or search, freeze, unlock, reset a PIN or activate a gift at the counter (after checking ID), replace a lost card, change the holder's name or phone, resend a gift SMS, print a card, corrections with optional **Paystack refund**; Finance; Staff (front desk only); Till at any branch |
+| Owner | Email + password | Everything, plus adding managers and branches and changing card rules. Chooses the branch they're working at to use the till. |
 
 ## How money is kept honest
 
@@ -23,14 +23,16 @@ Built on **Firebase** (Auth, Firestore, Cloud Functions), **Vercel** (website ho
 4. **Fingerprinted history.** Each entry stores a SHA-256 fingerprint of itself plus the previous entry, so each card's history is a chain. If anyone edits or deletes a record directly in the database, the **Ledger check** finds it. The check runs automatically every night at 23:30 Lagos time and texts the owner if anything is wrong.
 5. **The balance always equals the history.** The card's balance is updated in the same transaction as its ledger entry, and the nightly check recomputes every balance from scratch.
 6. **Paystack is verified server-to-server.** A card is credited only after the server asks Paystack directly. The amount must match exactly, in NGN, and is credited once per reference. Webhooks must carry a valid Paystack signature. A job runs every 15 minutes to settle any payment the customer's browser didn't finish.
-7. **Corrections never erase anything.** Only a manager or the owner can reverse an entry, and they must give a written reason. The reversal posts the opposite amount, and the original stays visible. An entry can be reversed only once. Reversing an online payment warns them to refund it in Paystack too.
-8. **PINs are protected.** PINs are hashed with bcrypt and stored where no app can read them. Five wrong PINs lock the card for 30 minutes (configurable), and every wrong attempt is logged.
+7. **Corrections never erase anything.** Only a manager or the owner can reverse an entry, and they must give a written reason. The reversal posts the opposite amount, and the original stays visible. An entry can be reversed only once. Reversing an online payment can refund the customer through Paystack in the same step; the card is debited first so the money can't be spent twice, and a failed refund is flagged in **Paystack check** with a **Retry** button.
+7a. **Money received is never lost.** If an online payment would take a card past the maximum balance (two top-ups paid at once), it's still credited and flagged in the audit log rather than left uncredited.
+8. **PINs are protected.** PINs are hashed with bcrypt and stored where no app can read them. Five wrong PINs lock the card for 30 minutes (configurable), and every wrong attempt is logged. Staff never choose a customer's PIN: at the counter the customer types it on the device. A forgotten PIN is reset either in the app after a fresh SMS code (the owner can switch this off) or at the counter by a manager after checking ID. Either way the customer gets an SMS.
 9. **Everything is audited.** Card lookups, wrong PINs, freezes, corrections, staff changes, rule changes and exports all go to an audit log that nobody can edit.
 10. **Daily reconciliation.**
-    - **End of day** shows each staff member's cash, POS and transfer top-ups to hand over.
-    - **Paystack check** compares every online payment with what was credited and shows the expected settlement after fees.
+    - **End of day** shows each staff member's cash, POS and transfer takings (new cards and top-ups) to hand over, net of any manager corrections.
+    - **Paystack check** compares every online payment with what was credited and refunded, and shows the expected settlement after fees and refunds.
     - **Export** downloads the full ledger as a CSV for the accountant.
-11. **Receipts:** the customer gets an SMS for every purchase and top-up, ending with "Not you? Call us now".
+11. **Receipts and alerts:** the customer gets an SMS for every purchase and top-up, ending with "Not you? Call us now", and for every PIN reset, card replacement or phone-number change.
+12. **Lost cards.** A manager replaces the card: it gets a new number at once and the old number is refused at the till. The balance, PIN and history stay.
 
 > **Accounting note:** money loaded onto cards is owed to customers until it's spent, so it's a **liability** (deferred revenue), not sales. The Overview shows it as "Unspent balance". Revenue is recognised when a card is used in store. Confirm the treatment with your accountant.
 
@@ -106,7 +108,7 @@ The security headers (no framing, camera allowed for the QR scanner) are set in 
   ```
   https://europe-west1-<your-project-id>.cloudfunctions.net/paystackWebhook
   ```
-  `firebase deploy` prints the exact URL. You don't need to set a callback URL; the app sends it with each payment.
+  `firebase deploy` prints the exact URL. You don't need to set a callback URL; the app sends it with each payment. The same webhook receives Paystack's refund updates (`refund.processed`, `refund.failed`).
 
 ### 6. Create the owner and staff
 1. In **Firebase console › Authentication › Users › Add user**, create the owner with the `OWNER_EMAIL` address and a strong password.
@@ -170,4 +172,6 @@ web/app/                   the website: /wallet (customers), /till (front desk),
 - Customers need a Nigerian phone number (+234) to sign in.
 - Paystack requires an email on each payment. If the customer doesn't give one, a placeholder based on their phone number is used.
 - Firebase bills phone sign-in per SMS. Check current Firebase Authentication pricing for Nigeria.
-- Physical plastic cards: print each card's QR (content `JB:<12-digit number>`) once a card exists. A future step is an in-store "sell a card" flow for walk-in customers without smartphones.
+- Physical cards: **Print card** (at the till after a sale, or in Manage › Cards) prints a credit-card-sized card (85.6 × 54 mm) with the number and QR code (content `JB:<12-digit number>`), for card stock or a card printer.
+- Walk-in customers without smartphones: sell them a card at the till. They pay by showing the card and typing their PIN; gift recipients without the app are activated at the counter by a manager after an ID check.
+- **Card terms** (`/terms/`) and **Privacy** (`/privacy/`) are drafts with [bracketed] placeholders. Fill them in and have a lawyer review them before launch.

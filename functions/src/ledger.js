@@ -20,6 +20,7 @@ const DEFAULT_SETTINGS = {
   maxBalanceKobo: 50000000, // ₦500,000 per card
   pinMaxAttempts: 5,
   pinLockMinutes: 30,
+  allowSelfPinReset: true, // customers may reset their PIN in the app after a fresh SMS check
 };
 
 async function getSettings(tx) {
@@ -41,12 +42,14 @@ function entryHash(prevHash, e) {
  * AFTER all tx.get() reads (Firestore requires reads before writes).
  * `card` is the card's current data, `cardRef` its reference.
  */
-function postEntry(tx, { cardRef, card, settings, type, amountKobo, channel, method, reference, extra = {} }) {
+function postEntry(tx, { cardRef, card, settings, type, amountKobo, channel, method, reference, extra = {}, allowOverMax = false }) {
   if (!Number.isInteger(amountKobo) || amountKobo === 0) throw new Error('BAD_AMOUNT');
   const before = card.balanceKobo || 0;
   const after = before + amountKobo;
   if (after < 0) throw new Error('INSUFFICIENT_BALANCE');
-  if (amountKobo > 0 && type !== 'reversal' && after > settings.maxBalanceKobo) throw new Error('MAX_BALANCE');
+  // allowOverMax: money already received online must always be credited, even if it
+  // takes the card past the limit (e.g. two top-ups paid at the same time).
+  if (amountKobo > 0 && type !== 'reversal' && !allowOverMax && after > settings.maxBalanceKobo) throw new Error('MAX_BALANCE');
 
   const now = Date.now();
   const entry = {

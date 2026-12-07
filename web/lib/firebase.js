@@ -39,6 +39,12 @@ export async function call(name, data) {
 export function errText(e) {
   if (!e) return '';
   if (e.code === 'functions/internal' || e.code === 'internal') return 'Something went wrong. Nothing was charged. Please try again.';
+  if (e.code === 'functions/unavailable' || e.code === 'auth/network-request-failed') return 'Can’t reach Jesam right now. Check your internet connection and try again.';
+  if (e.code === 'auth/billing-not-enabled' || e.code === 'auth/operation-not-allowed') return 'Sign-in by SMS isn’t available yet. Please try again later or visit a Jesam Beauty store.';
+  if (e.code === 'auth/invalid-phone-number') return 'Enter a valid Nigerian phone number.';
+  if (e.code === 'auth/code-expired') return 'That code has expired. Ask for a new one.';
+  if (e.code === 'auth/user-disabled') return 'This account has been disabled. Ask the owner.';
+  if (typeof e.message === 'string' && e.message.startsWith('REVERIFY: ')) return e.message.slice(10);
   if (e.code === 'auth/invalid-verification-code') return 'That code is wrong. Check the SMS and try again.';
   if (e.code === 'auth/too-many-requests') return 'Too many attempts. Please wait a few minutes.';
   if (e.code === 'auth/invalid-credential' || e.code === 'auth/wrong-password') return 'Email or password is wrong.';

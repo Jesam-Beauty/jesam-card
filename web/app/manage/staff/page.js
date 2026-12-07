@@ -7,7 +7,7 @@ import { Header } from '@/components/ui';
 import { naira } from '@/lib/fmt';
 
 function Staff() {
-  const { role } = useAuth();
+  const { role, user } = useAuth();
   const isOwner = role === 'owner';
   const [staff, setStaff] = useState(null);
   const [branches, setBranches] = useState([]);
@@ -42,7 +42,10 @@ function Staff() {
             <div className="scroll"><table><thead><tr><th>Name</th><th>Role</th><th>Branch</th><th>Status</th><th /></tr></thead>
               <tbody>{staff.map((s) => (
                 <tr key={s.id}><td>{s.name}<div className="hint">{s.email}</div></td><td>{s.role.replace('_', ' ')}</td>
-                  <td>{s.role === 'owner' ? '—' : (
+                  <td>{s.role === 'owner' ? (s.id === user.uid ? (
+                    <select value={s.branchId || ''} disabled={busy} onChange={(e) => run(() => call('setMyBranch', { branchId: e.target.value }))} aria-label="Branch you work at" style={{ height: 36, borderRadius: 10, border: '1px solid var(--ln)', background: 'var(--bg)' }}>
+                      <option value="" disabled>Choose</option>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                    </select>) : '—') : (
                     <select value={s.branchId || ''} disabled={busy || (s.role === 'manager' && !isOwner)} onChange={(e) => run(() => call('updateStaff', { uid: s.id, branchId: e.target.value }))} aria-label={`Branch for ${s.name}`} style={{ height: 36, borderRadius: 10, border: '1px solid var(--ln)', background: 'var(--bg)' }}>
                       <option value="" disabled>Choose</option>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
                     </select>)}</td>
@@ -83,16 +86,18 @@ function Staff() {
 }
 
 function Limits({ settings, run, busy }) {
-  const s = { minLoadKobo: 500000, minTopupKobo: 100000, maxBalanceKobo: 50000000, pinMaxAttempts: 5, pinLockMinutes: 30, ...settings };
-  const [v, setV] = useState({ minLoad: s.minLoadKobo / 100, minTopup: s.minTopupKobo / 100, maxBal: s.maxBalanceKobo / 100, tries: s.pinMaxAttempts, lock: s.pinLockMinutes });
-  const save = (e) => { e.preventDefault(); run(() => call('updateSettings', { minLoadKobo: Number(v.minLoad) * 100, minTopupKobo: Number(v.minTopup) * 100, maxBalanceKobo: Number(v.maxBal) * 100, pinMaxAttempts: Number(v.tries), pinLockMinutes: Number(v.lock) })); };
+  const s = { minLoadKobo: 500000, minTopupKobo: 100000, maxBalanceKobo: 50000000, pinMaxAttempts: 5, pinLockMinutes: 30, allowSelfPinReset: true, ...settings };
+  const [v, setV] = useState({ minLoad: s.minLoadKobo / 100, minTopup: s.minTopupKobo / 100, maxBal: s.maxBalanceKobo / 100, tries: s.pinMaxAttempts, lock: s.pinLockMinutes, selfReset: s.allowSelfPinReset !== false });
+  const save = (e) => { e.preventDefault(); run(() => call('updateSettings', { minLoadKobo: Number(v.minLoad) * 100, minTopupKobo: Number(v.minTopup) * 100, maxBalanceKobo: Number(v.maxBal) * 100, pinMaxAttempts: Number(v.tries), pinLockMinutes: Number(v.lock), allowSelfPinReset: v.selfReset })); };
   const field = (k, label) => <label className="fld">{label}<input inputMode="numeric" value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value.replace(/\D/g, '') })} /></label>;
   return (
     <form className="panel" onSubmit={save}>
       <h2 style={{ fontSize: 26, fontWeight: 600 }}>Card rules</h2>
       <div className="row2">{field('minLoad', 'Minimum first load (₦)')}{field('minTopup', 'Minimum top-up (₦)')}</div>
       {field('maxBal', 'Maximum balance per card (₦)')}
-      <div className="row2">{field('tries', 'Wrong PINs before lock')}{field('lock', 'Lock time (minutes)')}</div>
+      <div className="row2">{field('tries', 'Wrong PINs before lock (3–10)')}{field('lock', 'Lock time (minutes)')}</div>
+      <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', fontSize: 15 }}><input type="checkbox" checked={v.selfReset} onChange={(e) => setV({ ...v, selfReset: e.target.checked })} style={{ width: 20, height: 20, marginTop: 2 }} />
+        <span>Customers can reset a forgotten PIN in the app<br /><span className="hint">They must confirm a fresh SMS code first, and get an SMS when it changes. Turn off to require a store visit with ID.</span></span></label>
       <p className="hint">Now: {naira(s.minLoadKobo)} min load · {naira(s.maxBalanceKobo)} max. Changes are recorded in the audit log.</p>
       <button className="btn" disabled={busy}>Save rules</button>
     </form>

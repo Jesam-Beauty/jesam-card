@@ -1,5 +1,6 @@
 import './globals.css';
 import { AuthProvider } from '@/lib/auth';
+import { Footer } from '@/components/ui';
 
 export const metadata = {
   title: 'Jesam Gift Card',
@@ -17,7 +18,7 @@ export default function RootLayout({ children }) {
         <link rel="icon" href="/emblem-black.png" />
       </head>
       <body>
-        <AuthProvider>{children}</AuthProvider>
+        <AuthProvider>{children}<Footer /></AuthProvider>
       </body>
     </html>
   );

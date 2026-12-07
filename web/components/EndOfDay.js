@@ -10,9 +10,6 @@ export default function EndOfDay() {
   const [err, setErr] = useState('');
   useEffect(() => { setData(null); setErr(''); call('endOfDay', { day }).then(setData).catch((x) => setErr(errText(x))); }, [day]);
 
-  const cash = data ? data.rows.filter((r) => r.type === 'topup' && r.method !== 'paystack') : [];
-  const handover = {};
-  cash.forEach((r) => { const k = `${r.branch} · ${r.staff}`; handover[k] = handover[k] || {}; handover[k][r.method] = (handover[k][r.method] || 0) + r.totalKobo; });
 
   return (
     <div className="stack">
@@ -23,10 +20,10 @@ export default function EndOfDay() {
         <>
           <div className="panel">
             <h3 style={{ fontSize: 22 }}>Money to hand over</h3>
-            <p className="hint">Cash, POS and transfers taken at the counter for top-ups. These must match what’s in the till and the bank.</p>
-            {Object.keys(handover).length === 0 ? <p className="hint">No in-store top-ups.</p> : (
-              <div className="scroll"><table><thead><tr><th>Branch · staff</th><th className="n">Cash</th><th className="n">POS</th><th className="n">Transfer</th></tr></thead>
-                <tbody>{Object.entries(handover).map(([k, v]) => <tr key={k}><td>{k}</td><td className="n">{naira(v.cash || 0)}</td><td className="n">{naira(v.pos || 0)}</td><td className="n">{naira(v.bank_transfer || 0)}</td></tr>)}</tbody></table></div>
+            <p className="hint">Cash, POS and transfers taken at the counter for new cards and top-ups, minus anything a manager reversed. These must match what’s in the till and the bank.</p>
+            {(data.handover || []).length === 0 ? <p className="hint">No money taken at the counter.</p> : (
+              <div className="scroll"><table><thead><tr><th>Branch · staff</th><th className="n">Cash</th><th className="n">POS</th><th className="n">Transfer</th><th className="n">Total</th></tr></thead>
+                <tbody>{data.handover.map((v) => <tr key={v.branch + v.staff}><td>{v.branch} · {v.staff}</td><td className="n">{naira(v.cash)}</td><td className="n">{naira(v.pos)}</td><td className="n">{naira(v.bank_transfer)}</td><td className="n" style={{ fontWeight: 500 }}>{naira(v.cash + v.pos + v.bank_transfer)}</td></tr>)}</tbody></table></div>
             )}
           </div>
           <div className="panel">

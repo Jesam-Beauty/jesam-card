@@ -16,6 +16,17 @@ function Wallet() {
   const [pin2, setPin2] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState([]);
+  const [sentMsg, setSentMsg] = useState('');
+
+  // Cards bought at a counter (or moved to this number) join this account automatically.
+  useEffect(() => { if (user.phoneNumber) call('linkMyCards').catch(() => {}); }, [user]);
+  const loadSent = () => call('myGifts').then(setSent).catch(() => {});
+  useEffect(() => { loadSent(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  async function resend(id) {
+    setSentMsg('');
+    try { await call('resendGift', { cardId: id }); setSentMsg('Reminder sent by SMS.'); } catch (x) { setSentMsg(errText(x)); }
+  }
 
   useEffect(() => {
     const a = onSnapshot(query(collection(db, 'cards'), where('ownerUid', '==', user.uid)), (s) => setMine(s.docs.map((d) => ({ id: d.id, ...d.data() }))), () => setMine([]));
@@ -60,6 +71,19 @@ function Wallet() {
               label={c.status === 'frozen' ? 'Frozen · contact Jesam' : 'Available balance'} dim={c.status === 'frozen'} from={c.giftFrom} />
           ))}
         </div>
+      )}
+
+      {sent.length > 0 && (
+        <section className="panel" style={{ marginTop: 24 }} aria-label="Gifts you’ve sent">
+          <h2 style={{ fontSize: 28 }}>Gifts you’ve sent</h2>
+          {sentMsg && <p className="hint">{sentMsg}</p>}
+          {sent.map((g) => (
+            <div key={g.id} className="line">
+              <div className="m"><b>{naira(g.amountKobo)} to {g.holderName}</b><span>{g.phoneHint} · {g.claimed ? 'Claimed' : 'Waiting to be claimed'}</span></div>
+              {!g.claimed && <button className="btn ghost sm" onClick={() => resend(g.id)}>Remind them</button>}
+            </div>
+          ))}
+        </section>
       )}
 
       {claiming && (

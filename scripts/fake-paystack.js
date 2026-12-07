@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // A stand-in for Paystack, for testing on the Firebase emulators only.
-// It answers /transaction/initialize and /transaction/verify like Paystack, shows a
+// It answers /transaction/initialize, /transaction/verify and /refund like Paystack, shows a
 // checkout page with "Pay" / "Fail" buttons, and sends a signed charge.success webhook.
 //
 //   node scripts/fake-paystack.js
@@ -57,6 +57,24 @@ http.createServer(async (req, res) => {
       id: 1, status: tx.status, reference: tx.reference, amount, currency: 'NGN', channel: 'card', gateway_response: tx.status === 'success' ? 'Successful' : 'Declined',
       paid_at: tx.paidAt, fees: Math.min(Math.round(amount * 0.015) + (amount >= 250000 ? 10000 : 0), 200000),
     } });
+  }
+
+  if (req.method === 'POST' && url.pathname === '/refund') {
+    if (!authed(req)) return send(res, 401, { status: false, message: 'Invalid key' });
+    const b = JSON.parse(await readBody(req));
+    const tx = txs.get(String(b.transaction));
+    if (!tx || tx.status !== 'success') return send(res, 400, { status: false, message: 'Transaction not found or not successful' });
+    const amount = b.amount ?? tx.paid;
+    if ((tx.refunded || 0) + amount > tx.paid) return send(res, 400, { status: false, message: 'Refund amount exceeds transaction amount' });
+    tx.refunded = (tx.refunded || 0) + amount;
+    console.log(`refund ${tx.reference} ₦${amount / 100}`);
+    // Paystack processes refunds later and reports the result by webhook.
+    setTimeout(async () => {
+      const body = JSON.stringify({ event: 'refund.processed', data: { status: 'processed', transaction_reference: tx.reference, amount, currency: 'NGN' } });
+      const sig = crypto.createHmac('sha512', SECRET).update(body).digest('hex');
+      try { const r = await fetch(WEBHOOK, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-paystack-signature': sig }, body }); console.log(`refund webhook ${tx.reference} -> ${r.status}`); } catch (e) { console.log('refund webhook failed', e.message); }
+    }, 1500);
+    return send(res, 200, { status: true, message: 'Refund has been queued for processing', data: { id: Date.now(), status: 'pending', amount, currency: 'NGN', transaction: { reference: tx.reference } } });
   }
 
   if (req.method === 'GET' && parts[0] === 'checkout' && txs.has(parts[1])) {

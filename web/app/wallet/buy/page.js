@@ -76,6 +76,7 @@ function Buy() {
               </div>
             )}
             {err && <p className="err" role="alert">{err}</p>}
+            <p className="hint">By paying you agree to the <a href="/terms/" target="_blank">card terms</a>. Gift card balances can be spent at any Jesam Beauty store and can’t be exchanged for cash.</p>
             <button className="btn" disabled={busy}>{busy ? 'Opening Paystack…' : `Pay ${naira(value * 100)}`}</button>
           </form>
         </div>

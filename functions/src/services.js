@@ -35,6 +35,18 @@ async function paystackVerify(secret, reference) {
   return json.data; // { status, amount, currency, fees, paid_at, channel, reference, ... }
 }
 
+/** Refund a Paystack payment (all of it, or `amountKobo`). Paystack processes it asynchronously. */
+async function paystackRefund(secret, { reference, amountKobo, note }) {
+  const res = await fetch(`${PAYSTACK}/refund`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ transaction: reference, amount: amountKobo, currency: 'NGN', merchant_note: note ? String(note).slice(0, 200) : undefined }),
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok || !json.status) throw new Error(`Paystack refund failed: ${json.message || res.status}`);
+  return json.data; // { status: 'pending' | 'processing' | 'processed' | ..., id, amount, ... }
+}
+
 function paystackSignatureValid(secret, rawBody, signature) {
   if (!signature || !rawBody) return false;
   const expected = crypto.createHmac('sha512', secret).update(rawBody).digest('hex');
@@ -64,4 +76,4 @@ async function sendSms({ baseUrl, apiKey, senderId, channel }, to, text) {
   }
 }
 
-module.exports = { paystackInit, paystackVerify, paystackSignatureValid, sendSms };
+module.exports = { paystackInit, paystackVerify, paystackRefund, paystackSignatureValid, sendSms };

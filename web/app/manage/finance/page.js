@@ -15,10 +15,16 @@ function Recon() {
   const [to, setTo] = useState(today());
   const [d, setD] = useState(null);
   const [err, setErr] = useState('');
-  useEffect(() => { setD(null); setErr(''); call('reconciliation', { from, to }).then(setD).catch((x) => setErr(errText(x))); }, [from, to]);
+  const [n, setN] = useState(0);
+  const [msg, setMsg] = useState('');
+  useEffect(() => { setD(null); setErr(''); call('reconciliation', { from, to }).then(setD).catch((x) => setErr(errText(x))); }, [from, to, n]);
+  async function retry(reference) {
+    setMsg('');
+    try { const r = await call('retryRefund', { reference }); setMsg(r.ok ? 'Refund sent to Paystack.' : `Paystack refused the refund again: ${r.refund.error}`); setN((x) => x + 1); } catch (x) { setMsg(errText(x)); }
+  }
   return (
     <div className="stack">
-      <p className="hint" style={{ fontSize: 15 }}>Every Paystack payment against what was credited to cards. “Expected settlement” is what should reach Jesam’s bank from Paystack after fees — compare it with your Paystack settlement report.</p>
+      <p className="hint" style={{ fontSize: 15 }}>Every Paystack payment against what was credited to cards. “Expected settlement” is what should reach Jesam’s bank from Paystack after fees and refunds — compare it with your Paystack settlement report.</p>
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} style={dateInput} aria-label="From" /><input type="date" value={to} max={today()} onChange={(e) => setTo(e.target.value)} style={dateInput} aria-label="To" /></div>
       {err && <p className="err">{err}</p>}
       {!d && !err && <p className="hint">Loading…</p>}
@@ -27,12 +33,16 @@ function Recon() {
           <div className="kpi"><span>Paid by customers</span><b>{naira(d.totals.paidKobo)}</b></div>
           <div className="kpi"><span>Credited to cards</span><b className={d.totals.paidKobo === d.totals.creditedKobo ? '' : 'badc'}>{naira(d.totals.creditedKobo)}</b></div>
           <div className="kpi"><span>Paystack fees</span><b>{naira(d.totals.feesKobo)}</b></div>
+          {d.totals.refundedKobo > 0 && <div className="kpi"><span>Refunded</span><b>{naira(d.totals.refundedKobo)}</b></div>}
           <div className="kpi hero"><span>Expected settlement</span><b>{naira(d.totals.expectedSettlementKobo)}</b><small>{d.totals.problems ? `${d.totals.problems} item(s) need attention` : 'No problems found'}</small></div>
         </div>
-        <div className="panel"><div className="scroll"><table><thead><tr><th>Date</th><th>Reference</th><th>For</th><th>Status</th><th className="n">Paid</th><th className="n">Fee</th><th className="n">Credited</th><th>Problem</th></tr></thead>
-          <tbody>{d.rows.length === 0 ? <tr><td colSpan={8} className="empty">No payments in this period.</td></tr> : d.rows.map((r) => (
+        {msg && <p className="hint">{msg}</p>}
+        <div className="panel"><div className="scroll"><table><thead><tr><th>Date</th><th>Reference</th><th>For</th><th>Status</th><th className="n">Paid</th><th className="n">Fee</th><th className="n">Credited</th><th>Refund</th><th>Problem</th></tr></thead>
+          <tbody>{d.rows.length === 0 ? <tr><td colSpan={9} className="empty">No payments in this period.</td></tr> : d.rows.map((r) => (
             <tr key={r.reference}><td>{when(r.at)}</td><td style={{ fontSize: 12 }}>{r.reference}</td><td>{r.purpose === 'topup' ? 'Top-up' : 'New card'}</td><td><span className={'pill ' + r.status}>{r.status}</span></td>
-              <td className="n">{naira(r.amountKobo)}</td><td className="n">{naira(r.feesKobo)}</td><td className="n">{naira(r.creditedKobo)}</td><td className="badc">{r.problem || ''}</td></tr>
+              <td className="n">{naira(r.amountKobo)}</td><td className="n">{naira(r.feesKobo)}</td><td className="n">{naira(r.creditedKobo)}</td>
+              <td>{r.refundStatus ? <span className={'pill ' + (r.refundStatus === 'failed' ? 'failed' : 'reversal')}>{r.refundStatus === 'failed' ? 'failed' : `${r.refundStatus} · ${naira(r.refundedKobo)}`}</span> : ''}</td>
+              <td className="badc">{r.problem || ''}{r.refundStatus === 'failed' && <div><button className="btn ghost sm" style={{ marginTop: 6 }} onClick={() => retry(r.reference)}>Retry refund</button></div>}</td></tr>
           ))}</tbody></table></div></div>
       </>}
     </div>

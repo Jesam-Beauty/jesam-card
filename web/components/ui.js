@@ -88,3 +88,40 @@ export function PinInput({ value, onChange, label = 'PIN', autoFocus, autoComple
     </label>
   );
 }
+
+/** A credit-card-sized card face with the QR code, for printing on card stock or a card printer. */
+export function PrintableCard({ number, holderName }) {
+  const [src, setSrc] = useState('');
+  useEffect(() => { QRCode.toDataURL('JB:' + number, { width: 360, margin: 1, color: { dark: '#0E0D0C', light: '#FFFFFF' } }).then(setSrc); }, [number]);
+  function print() {
+    document.body.classList.add('printing-card');
+    const done = () => { document.body.classList.remove('printing-card'); window.removeEventListener('afterprint', done); };
+    window.addEventListener('afterprint', done);
+    window.print();
+    setTimeout(done, 1000);
+  }
+  return (
+    <div className="stack" style={{ alignItems: 'center' }}>
+      <div className="print-card" aria-label={`Printable card ${pretty(number)}`}>
+        <div className="pc-l">
+          <div className="pc-wm">JESAM<small>BEAUTY GIFT CARD</small></div>
+          <div className="pc-no">{pretty(number)}</div>
+          {holderName && <div className="pc-name">{holderName}</div>}
+          <div className="pc-note">Show at the counter · pay with your PIN</div>
+        </div>
+        {src && <img src={src} alt="" />}
+      </div>
+      <button type="button" className="btn ghost sm" onClick={print}>Print card</button>
+    </div>
+  );
+}
+
+export function Footer() {
+  return (
+    <footer className="foot">
+      <span>© {new Date().getFullYear()} Jesam Beauty</span>
+      <Link href="/terms/">Card terms</Link>
+      <Link href="/privacy/">Privacy</Link>
+    </footer>
+  );
+}
