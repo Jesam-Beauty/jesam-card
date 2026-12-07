@@ -1,21 +1,19 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { signInWithEmailAndPassword, sendPasswordResetEmail } from 'firebase/auth';
 import { auth, call, errText } from '@/lib/firebase';
-import { useAuth, homeFor } from '@/lib/auth';
+import { useAuth, homeFor, go } from '@/lib/auth';
 import { Header } from '@/components/ui';
 
 export default function StaffLogin() {
   const { loading, user, role } = useAuth();
-  const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [err, setErr] = useState('');
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => { if (!loading && user && role !== 'customer') router.replace(homeFor(role)); }, [loading, user, role, router]);
+  useEffect(() => { if (!loading && user && role !== 'customer') go(homeFor(role)); }, [loading, user, role]);
 
   async function submit(e) {
     e.preventDefault(); setErr(''); setBusy(true);
@@ -29,7 +27,7 @@ export default function StaffLogin() {
   // First-time setup: the owner signs in with the OWNER_EMAIL account, then claims the owner role once.
   async function becomeOwner() {
     setErr(''); setBusy(true);
-    try { await call('bootstrapOwner'); await auth.currentUser.getIdToken(true); router.replace('/manage/'); } catch (x) { setErr(errText(x)); }
+    try { await call('bootstrapOwner'); await auth.currentUser.getIdToken(true); go('/manage/'); } catch (x) { setErr(errText(x)); }
     setBusy(false);
   }
 

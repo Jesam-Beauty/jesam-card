@@ -1,14 +1,12 @@
 'use client';
 import { useEffect } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { useAuth, homeFor } from '@/lib/auth';
+import { useAuth, homeFor, go } from '@/lib/auth';
 import { Header, GiftCard } from '@/components/ui';
 
 export default function Home() {
   const { loading, user, role } = useAuth();
-  const router = useRouter();
-  useEffect(() => { if (!loading && user) router.replace(homeFor(role)); }, [loading, user, role, router]);
+  useEffect(() => { if (!loading && user) go(homeFor(role)); }, [loading, user, role]);
   return (
     <>
       <Header />

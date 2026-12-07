@@ -1,15 +1,13 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { RecaptchaVerifier, signInWithPhoneNumber } from 'firebase/auth';
 import { auth, errText } from '@/lib/firebase';
-import { useAuth, homeFor } from '@/lib/auth';
+import { useAuth, homeFor, go } from '@/lib/auth';
 import { ngPhone } from '@/lib/fmt';
 import { Header } from '@/components/ui';
 
 export default function Login() {
   const { loading, user, role } = useAuth();
-  const router = useRouter();
   const [phone, setPhone] = useState('');
   const [code, setCode] = useState('');
   const [step, setStep] = useState('phone');
@@ -18,7 +16,7 @@ export default function Login() {
   const confirmRef = useRef(null);
   const verifierRef = useRef(null);
 
-  useEffect(() => { if (!loading && user) router.replace(homeFor(role)); }, [loading, user, role, router]);
+  useEffect(() => { if (!loading && user) go(homeFor(role)); }, [loading, user, role]);
   useEffect(() => () => { verifierRef.current?.clear?.(); }, []);
 
   async function sendCode(e) {

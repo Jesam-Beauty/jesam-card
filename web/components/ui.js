@@ -1,11 +1,9 @@
 'use client';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
-import { signOut } from 'firebase/auth';
+import { usePathname } from 'next/navigation';
 import QRCode from 'qrcode';
-import { auth } from '@/lib/firebase';
-import { useAuth } from '@/lib/auth';
+import { useAuth, signOutAndLeave } from '@/lib/auth';
 import { naira, pretty } from '@/lib/fmt';
 
 const TABS = {
@@ -18,7 +16,7 @@ TABS.owner = TABS.manager;
 export function Header() {
   const { user, role } = useAuth();
   const path = usePathname();
-  const router = useRouter();
+  const [leaving, setLeaving] = useState(false);
   const tabs = user ? TABS[role] || TABS.customer : [];
   return (
     <header className="top">
@@ -35,7 +33,7 @@ export function Header() {
       {user && (
         <div className="who-am-i">
           <span>{user.phoneNumber || user.email}</span>
-          <button className="btn ghost sm" onClick={async () => { await signOut(auth); router.replace('/'); }}>Sign out</button>
+          <button className="btn ghost sm" disabled={leaving} onClick={() => { setLeaving(true); signOutAndLeave(); }}>{leaving ? 'Signing out…' : 'Sign out'}</button>
         </div>
       )}
     </header>
